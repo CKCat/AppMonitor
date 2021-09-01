@@ -1,5 +1,8 @@
 package com.cat.appmonitor.util;
 
+import android.app.AndroidAppHelper;
+import android.content.Context;
+
 import org.json.JSONObject;
 
 import java.io.InputStream;
@@ -26,8 +29,9 @@ public class HookUtils {
             if (obj instanceof String){//返回String的情况
                 //打印log并写入日志
                 String callRef = Stack.getCallRef();
-                String log = Logger.Tolog(methodName, "null", (String) obj, callRef);
-                Logger.log(log, packageName);
+                String log = Logger.tolog(methodName, "null", (String) obj, callRef, false);
+                Context context = AndroidAppHelper.currentApplication();
+                Logger.tofile(context, log);
 
             }else if (obj instanceof InputStream){//返回InputStream的情况
 
@@ -48,8 +52,9 @@ public class HookUtils {
                 String callRef = Stack.getCallRef();
                 String json = ((JSONObject)obj).toString();
                 //打印log并写入日志
-                String log = Logger.Tolog(methodName, "", json, callRef);
-                Logger.log(log, packageName);
+                String log = Logger.tolog(methodName, "", json, callRef, false);
+                Context context = AndroidAppHelper.currentApplication();
+                Logger.tofile(context, log);
             }
         }
     };

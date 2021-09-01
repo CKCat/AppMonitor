@@ -181,4 +181,25 @@ public class HexDumper
         tmp = null;
         return hs.toUpperCase(); //转成大写
     }
+
+    public static String dumpHexString(byte[] data, int maxLength) {
+
+        String hexstr = "";
+        byte[] tail = "ellipsis..".getBytes();
+        if (data.length > maxLength + tail.length) {
+            byte[] copy = new byte[maxLength + tail.length];
+            System.arraycopy(data, 0, copy, 0, maxLength);
+            System.arraycopy(tail, 0, copy, maxLength, tail.length);
+            for (int i = 0; i < 6; i++) {
+                copy[maxLength + i] = '!';
+            }
+            data = copy;
+        }
+        try {
+            hexstr = HexDumper.dumpHexString(data) ;
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return hexstr;
+    }
 }

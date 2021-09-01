@@ -1,5 +1,6 @@
 package com.cat.appmonitor;
 
+import android.annotation.SuppressLint;
 import android.util.Log;
 
 import com.jaredrummler.android.shell.Shell;
@@ -10,16 +11,16 @@ import java.io.File;
 import java.util.HashSet;
 
 public class Config {
+    public static final String PACKAGE_NAME = "com.cat.appmonitor";
     public static final String TAG = "AppMonitor";
     public static final String KW_XPOSED = "xposed";
     //path
-    public static final String APPMONITOR_PATH = "/data/data/com.cat.appmonitor";
+
     public static final String SETTING_FILE = "/data/local/tmp/Appmonitor/setting.xml";
 
 
+    @SuppressLint("SdCardPath")
     public static final String SD_SETTING_FILE = "/sdcard/Appmonitor/setting.xml";
-    public static final String COMM_DIR = "/data/local/tmp/Appmonitor";
-    public static final String SD_COMM_DIR = "/sdcard/Appmonitor";
     public static final String LOG_FILE = "AppMonitor.log";
 
 

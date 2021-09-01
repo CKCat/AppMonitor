@@ -2,146 +2,172 @@ package com.cat.appmonitor.hook;
 
 import android.app.Application;
 import android.content.Context;
-import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
+import android.os.Build;
+import android.util.Log;
 
-import com.cat.appmonitor.BuildConfig;
+import com.cat.appmonitor.Config;
+import com.cat.appmonitor.hook.View.XIntent;
+import com.cat.appmonitor.hook.View.XNotificationManager;
+import com.cat.appmonitor.hook.View.XViewGroup;
+import com.cat.appmonitor.hook.file.XDexClassLoader;
+import com.cat.appmonitor.hook.file.XFile;
+import com.cat.appmonitor.hook.file.XRes;
+import com.cat.appmonitor.hook.net.XGetProperty;
+import com.cat.appmonitor.hook.net.XHttpHook;
+import com.cat.appmonitor.hook.net.XSocket;
+import com.cat.appmonitor.hook.net.XWebView;
+import com.cat.appmonitor.hook.other.XApplicationPackageManager;
+import com.cat.appmonitor.hook.other.XBroadcastReceiver;
+import com.cat.appmonitor.hook.other.XClass;
+import com.cat.appmonitor.hook.other.XCryptor;
+import com.cat.appmonitor.hook.other.XProcessBuilder;
+import com.cat.appmonitor.hook.other.XRuntime;
+import com.cat.appmonitor.hook.other.XString;
+import com.cat.appmonitor.hook.privacy.XAudioRecord;
+import com.cat.appmonitor.hook.privacy.XCamera;
+import com.cat.appmonitor.hook.privacy.XClipboardManager;
+import com.cat.appmonitor.hook.privacy.XContentResolver;
+import com.cat.appmonitor.hook.privacy.XContext;
+import com.cat.appmonitor.hook.privacy.XContextImpl;
+import com.cat.appmonitor.hook.privacy.XLocation;
+import com.cat.appmonitor.hook.privacy.XMediaRecorder;
+import com.cat.appmonitor.hook.privacy.XSmsManger;
+import com.cat.appmonitor.hook.privacy.XSmsMessage;
+import com.cat.appmonitor.hook.privacy.XTelephoneyManager;
+import com.cat.appmonitor.hook.privacy.XWifi;
+import com.cat.appmonitor.util.FileIOUtils;
 
 import java.io.File;
-import java.lang.reflect.Method;
+import java.util.HashSet;
+import java.util.Set;
 
-import dalvik.system.PathClassLoader;
 import de.robv.android.xposed.IXposedHookLoadPackage;
-import de.robv.android.xposed.IXposedHookZygoteInit;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XSharedPreferences;
+import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-public class MainHook extends XC_MethodHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
+import static com.cat.appmonitor.Config.SD_SETTING_FILE;
+import static com.cat.appmonitor.Config.SETTING_FILE;
 
-    public static XSharedPreferences sPrefs;
+public class MainHook implements IXposedHookLoadPackage {
 
-    public void initZygote(StartupParam startupParam) throws Throwable {
-        sPrefs = new XSharedPreferences("com.cat.appmonitor", "pkgs");
-        sPrefs.makeWorldReadable();
+    public Set<String> appList;
+
+    private Set<String> getHookPkg(){
+        XSharedPreferences pkgsPref = new XSharedPreferences("com.cat.appmonitor", "pkgs");
+        return pkgsPref.getStringSet("pkgs", null);
     }
 
     @Override
-    public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam loadPackageParam) {
+    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam loadPackageParam) {
 
-        XposedHelpers.findAndHookMethod(Application.class, "attach", Context.class, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                super.afterHookedMethod(param);
-                Context context = (Context) param.args[0];
-                if (context != null) {
-                    loadPackageParam.classLoader = context.getClassLoader();
-                    try {
-                        //XposedBridge.log("invokeHandleHookMethod before");
-                        invokeHandleHookMethod(
-                                context, BuildConfig.APPLICATION_ID,
-                                BuildConfig.APPLICATION_ID + ".hook.HookerDispatcher",
-                                "handleLoadPackage", loadPackageParam);
-                        //XposedBridge.log("invokeHandleHookMethod After");
-                    } catch (Throwable error) {
-                        error.printStackTrace();
-                    }
-                }
-            }
-        });
-    }
-
-    private void invokeHandleHookMethod(
-            Context context,
-            String modulePackageName,
-            String handleHookClass,
-            String handleHookMethod,
-            XC_LoadPackage.LoadPackageParam loadPackageParam
-    ) throws Throwable {
-        // 原来的两种方式不是很好,改用这种新的方式
-        File apkFile = findApkFile(context, modulePackageName);
-        if (apkFile == null) {
-            throw new RuntimeException("Cannot find the module APK.");
+        // 排除系统应用
+        if (loadPackageParam.appInfo == null ||
+                (loadPackageParam.appInfo.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 1) {
+            return;
         }
-        //XposedBridge.log("apkfile " + apkFile.getAbsolutePath());
-        filterNotify(loadPackageParam);
-        // 加载指定的hook逻辑处理类，并调用它的handleHook方法
-        PathClassLoader pathClassLoader =
-                new PathClassLoader(apkFile.getAbsolutePath(), ClassLoader.getSystemClassLoader());
-        Class<?> cls = Class.forName(handleHookClass, true, pathClassLoader);
-        Object instance = cls.newInstance();
-        Method method = cls.getDeclaredMethod(handleHookMethod,
-                Context.class, XC_LoadPackage.LoadPackageParam.class);
-        method.invoke(instance, context, loadPackageParam);
-    }
 
-    private void filterNotify(XC_LoadPackage.LoadPackageParam lpparam)
-            throws ClassNotFoundException {
-        if("de.robv.android.xposed.installer".equals(lpparam.packageName)){
-            XposedHelpers.findAndHookMethod(lpparam.classLoader.loadClass("de.robv.android.xposed.installer.util.NotificationUtil"),
-                    "showModulesUpdatedNotification", new XC_MethodHook() {
-                        @Override protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                            param.setResult(new Object());
-                        }
-
-                        @Override protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                            super.afterHookedMethod(param);
-                        }
-                    });
+        //忽略自身
+        if (loadPackageParam.packageName.equals(Config.PACKAGE_NAME)){
+            return;
         }
-    }
-    /**
-     * 根据包名构建目标Context,并调用getPackageCodePath()来定位apk
-     *
-     * @param context           context参数
-     * @param modulePackageName 当前模块包名
-     * @return return apk file
-     */
-    private File findApkFile(Context context, String modulePackageName) {
-        if (context == null) {
-            return null;
-        }
-        try {
-            Context moduleContext = context.createPackageContext(
-                    modulePackageName,
-                    Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
-            String apkPath = moduleContext.getPackageCodePath();
-            return new File(apkPath);
-        } catch (PackageManager.NameNotFoundException e) {
-            e.printStackTrace();
-        }
-        return null;
-    }
 
-
-}
-
-
-
-//        XposedHelpers.findAndHookMethod(ClassLoader.class, "loadClass", String.class, new XC_MethodHook() {
-//
-//            @Override
-//            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-//                super.afterHookedMethod(param);
-//                if (param.hasThrowable()){
-//                    return;
+        //加载配置文件
+//        File xposedSettingsFile = null;
+//        Set<String> appList = null;
+//        do {
+//            if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+//                // 检查/data/local/tmp/
+//                xposedSettingsFile = new File(SETTING_FILE);
+//                if (xposedSettingsFile.exists() && xposedSettingsFile.canRead()){
+//                    XposedBridge.log("handleLoadPackage: 配置文件为: " + SETTING_FILE);
+//                    Log.d(Config.TAG, "handleLoadPackage: 配置文件为: " + SETTING_FILE );
+//                    break;
 //                }
-//
-//                Class<?> cls = (Class<?>) param.getResult();
-//                String name = cls.getName();
-//                if (targetCls.equals(name)){
-//                    findAndHookMethod(cls, targerMethod, String.class, new XC_MethodHook() {
-//                        @Override
-//                        protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-//                            super.beforeHookedMethod(param);
-//                        }
-//
-//                        @Override
-//                        protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-//                            super.afterHookedMethod(param);
-//
-//                        }
-//                    });
-//                }
+//            }else {
+//                appList = new XSharedPreferences(Config.PACKAGE_NAME, "pkgs").getStringSet("pkgs", null);
+//                break;
 //            }
-//        });
+//
+//            // 检查sd卡存储
+//            xposedSettingsFile = new File(SD_SETTING_FILE);
+//            if (xposedSettingsFile.exists() && xposedSettingsFile.canRead()){
+//                XposedBridge.log("handleLoadPackage 配置文件为: " + SD_SETTING_FILE);
+//                Log.d(Config.TAG, "handleLoadPackage 配置文件为: " + SD_SETTING_FILE );
+//                break;
+//            }
+//            xposedSettingsFile = null;
+//        } while (false);
+//
+//        XposedBridge.log(loadPackageParam.packageName);
+//
+//        if (appList == null){
+//            if (xposedSettingsFile == null) {
+//                Log.e(Config.TAG, "handleLoadPackage: 暂无Hook应用");
+//                return;
+//            }
+//            //读取配置文件
+//            String xposedSettingsFileContent = null;
+//            try {
+//                xposedSettingsFileContent = FileIOUtils.readFile2String(xposedSettingsFile);
+//                XposedBridge.log("Hook " + xposedSettingsFileContent);
+//            } catch (Throwable throwable) {
+//                Log.e(Config.TAG, "handleLoadPackage: " + throwable.getMessage(), throwable);
+//                return;
+//            }
+//            if (xposedSettingsFileContent == null || xposedSettingsFileContent.isEmpty()) {
+//                Log.w(Config.TAG, "handleLoadPackage: xposedSettingsFileContent == null");
+//                return;
+//            }
+//            //判断是否需要hook
+//            appList = new HashSet<String>();
+//            String[] pkgs = xposedSettingsFileContent.split("\n");
+//            for (String app: pkgs){
+//                appList.add(app);
+//            }
+//        }
+//        XposedBridge.log("pkgs " + appList.toString() + " " + loadPackageParam.packageName);
+//        if (!appList.contains(loadPackageParam.packageName)) {
+//            return;
+//        }
+
+        Log.d(Config.TAG, "handleLoadPackage Hook " + loadPackageParam.packageName);
+
+        XposedBridge.log(loadPackageParam.packageName);
+
+        //NET
+        XHttpHook.getInstance().hook(loadPackageParam);
+        XGetProperty.getInstance().hook(loadPackageParam);
+        // XSocket.getInstance().hook(loadPackageParam);
+
+        //File
+        XFile.getInstance().hook(loadPackageParam);
+        XRes.getInstance().hook(loadPackageParam);
+        XDexClassLoader.getInstance().hook(loadPackageParam);
+
+        //Privacy
+        XAudioRecord.getInstance().hook(loadPackageParam);
+        XCamera.getInstance().hook(loadPackageParam);
+        XClipboardManager.getInstance().hook(loadPackageParam);
+        XContentResolver.getInstance().hook(loadPackageParam);
+        XContext.getInstance().hook(loadPackageParam);
+        XContextImpl.getInstance().hook(loadPackageParam);
+        XLocation.getInstance().hook(loadPackageParam);
+        XMediaRecorder.getInstance().hook(loadPackageParam);
+        XSmsManger.getInstance().hook(loadPackageParam);
+        XSmsMessage.getInstance().hook(loadPackageParam);
+        XTelephoneyManager.getInstance().hook(loadPackageParam);
+        XWifi.getInstance().hook(loadPackageParam);
+
+        //other
+        XApplicationPackageManager.getInstance().hook(loadPackageParam);
+        XBroadcastReceiver.getInstance().hook(loadPackageParam);
+        XCryptor.getInstance().hook(loadPackageParam);
+        XProcessBuilder.getInstance().hook(loadPackageParam);
+        XRuntime.getInstance().hook(loadPackageParam);
+        XString.getInstance().hook(loadPackageParam);
+    }
+}

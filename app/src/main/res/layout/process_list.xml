@@ -6,7 +6,7 @@
     android:background="#c1aa01"
     tools:context=".MainActivity" >
 
-    <com.cat.appmonitor.UI.ClearEditText
+    <com.cat.appmonitor.ui.ClearEditText
         android:id="@+id/et_search"
         android:layout_marginLeft="10dp"
         android:layout_marginRight="10dp"

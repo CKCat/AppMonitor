@@ -3,6 +3,7 @@ package com.cat.appmonitor;
 import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -22,9 +23,9 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.cat.appmonitor.UI.AppInfo;
-import com.cat.appmonitor.UI.ClearEditText;
-import com.cat.appmonitor.UI.PackageInfoAdapter;
+import com.cat.appmonitor.ui.AppInfo;
+import com.cat.appmonitor.ui.ClearEditText;
+import com.cat.appmonitor.ui.PackageInfoAdapter;
 import com.cat.appmonitor.util.FileIOUtils;
 import com.cat.appmonitor.util.PermissionUtil;
 
@@ -39,20 +40,21 @@ import java.util.List;
  */
 public class MainActivity extends AppCompatActivity implements AdapterView.OnItemClickListener {
 
-    private List<String> selectedApp;
+    private List<String> selected;
     private List<AppInfo> appInfoList;
     private boolean[] isSeleted;
-    private TextView tv_selectapps;
-    private String selectapps = "";
+    private TextView tv_selects;
+    private String select_apps = "";
     private SharedPreferences pkgsPref;
     private PackageInfoAdapter packgaeAdapter;
     private ClearEditText et_search;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
        setContentView(R.layout.process_list);
 
-        //当android版本高于M时需要添加权限检测
+        // 当android版本高于M时需要添加权限检测
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M){
             PermissionUtil.addPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE);
             PermissionUtil.addPermission(Manifest.permission.READ_EXTERNAL_STORAGE);
@@ -63,13 +65,16 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
 
         Button save = (Button) findViewById(R.id.saveButton);
         Button exit = (Button) findViewById(R.id.exitButton);
-        tv_selectapps = findViewById(R.id.select_pkg);
+        tv_selects = findViewById(R.id.select_pkg);
         et_search = (ClearEditText) findViewById(R.id.et_search);
         ListView packageList = (ListView) findViewById(R.id.packageList);
         appInfoList = new ArrayList<AppInfo>();
-        selectedApp = new ArrayList<String>();
+        selected = new ArrayList<String>();
 
+        // 获取非系统应用
         getPkgList();
+
+        // 加载已选中应用
         loadInit();
 
         packgaeAdapter = new PackageInfoAdapter(this, appInfoList, isSeleted);
@@ -78,13 +83,13 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
         packageList.setAlwaysDrawnWithCacheEnabled(true);
         intiEditView();
 
-        tv_selectapps.setText(selectapps);
+        tv_selects.setText(select_apps);
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
                 whichSelect(appInfoList, isSeleted);
-                saveData(selectedApp);
-                tv_selectapps.setText(selectapps);
+                saveData(selected);
+                tv_selects.setText(select_apps);
                 Toast.makeText(MainActivity.this.getApplicationContext(), "monitor begin", Toast.LENGTH_SHORT).show();
             }
         });
@@ -105,15 +110,15 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
             try
             {
 
-                selectapps = "";
+                select_apps = "";
                 for (String app:selectedApp){
                     app += "\n";
-                    selectapps += app;
+                    select_apps += app;
                 }
-                FileIOUtils.writeFileFromString(Config.SD_SETTING_FILE, selectapps, false);
+                FileIOUtils.writeFileFromString(Config.SD_SETTING_FILE, select_apps, false);
                 if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     Config.createfile();
-                    FileIOUtils.writeFileFromString(Config.SETTING_FILE, selectapps, false);
+                    FileIOUtils.writeFileFromString(Config.SETTING_FILE, select_apps, false);
                 }else {
                     //适配android4.4
                     SharedPreferences.Editor edit = pkgsPref.edit();
@@ -133,20 +138,19 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
             isSeleted = new boolean[appInfoList.size()];
             String pkgs = FileIOUtils.readFile2String(Config.SD_SETTING_FILE);
 
-            selectapps = "";
+            select_apps = "";
             if (pkgs != null){
-                HashSet<String> sets = new HashSet<>();
+                HashSet<String> sets = new HashSet<String>();
                 String[] apps = pkgs.split("\n");
-                for (String app: apps){
-                    sets.add(app);
-                }
+                Collections.addAll(sets, apps);
+
                 for (AppInfo appinfo : appInfoList) {
                     if (sets.contains(appinfo.getPkgName())) {
                         appinfo.setSelect(true);
                         int i = appInfoList.indexOf(appinfo);
                         isSeleted[i] = true;
-                        selectapps += appinfo.getPkgName();
-                        selectapps += "\n";
+                        select_apps += appinfo.getPkgName();
+                        select_apps += "\n";
                     }
                 }
             }
@@ -158,8 +162,13 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
         List<PackageInfo> packageInfoList = packManager.getInstalledPackages(0);
 
         for (int i = 0; i < packageInfoList.size(); i++) {
-            AppInfo appInfo = new AppInfo();
+
             PackageInfo packageInfo = packageInfoList.get(i);
+            // 过滤系统应用
+            if ((packageInfo.applicationInfo.flags  & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 1)
+                continue;
+
+            AppInfo appInfo = new AppInfo();
             appInfo.setAppIcon(packManager
                     .getApplicationIcon(packageInfo.applicationInfo));
             appInfo.setAppLabel(packManager.getApplicationLabel(
@@ -179,10 +188,10 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
 
     //将选中的APP保存起来
     public void whichSelect(List<AppInfo> appInfo, boolean[] selected) {
-        selectedApp.clear();
+        this.selected.clear();
         for (int i = 0; i < selected.length; i++) {
             if (selected[i]) {
-                selectedApp.add(appInfo.get(i).getPkgName());
+                this.selected.add(appInfo.get(i).getPkgName());
             }
         }
     }
@@ -209,8 +218,8 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        selectedApp.clear();
-        saveData(selectedApp);
+        selected.clear();
+        saveData(selected);
         for (int i = 0; i< isSeleted.length; i++){
             isSeleted[i] = false;
         }

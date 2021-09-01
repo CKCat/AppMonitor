@@ -17,7 +17,9 @@ public class Stack {
                     && !elements.startsWith("de.robv")
                     && !elements.startsWith("android.app")
                     && !elements.startsWith("android.os")
-//                    && !elements.startsWith("com.android")
+                    && !elements.startsWith("com.android")
+                    && !elements.startsWith("android.view")
+                    && !elements.startsWith("LspHooker_")
                 ) {
 
                 if (isFirst) {

@@ -1,5 +1,7 @@
 package com.cat.appmonitor.hook.View;
 
+import android.app.AndroidAppHelper;
+import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -39,8 +41,9 @@ public class XViewGroup{
 
 
                         String callRef = Stack.getCallRef();
-                        String log = Logger.Tolog("android.view.ViewGroup.addView()", "ViewName : " + viewName, callRef);
-                        Logger.log(log, packageParam.packageName);
+                        String log = Logger.tolog("android.view.ViewGroup.addView()", "ViewName : " + viewName, callRef, false);
+                        Context context = AndroidAppHelper.currentApplication();
+                        Logger.tofile(context, log);
 
                     }
 
@@ -88,9 +91,11 @@ public class XViewGroup{
                         param.args[1] = wmParams;
 
                         String callRef = Stack.getCallRef();
-                        String log = Logger.Tolog("android.view.WindowManagerImpl.addView()", "ViewName : " + viewName + ", ViewParams : " + wmParams, callRef);
+                        String log = Logger.tolog("android.view.WindowManagerImpl.addView()",
+                                "ViewName : " + viewName + ", ViewParams : " + wmParams, callRef, false);
 
-                        Logger.log(log, callRef);
+                        Context context = AndroidAppHelper.currentApplication();
+                        Logger.tofile(context, log);
 
 
                     }
